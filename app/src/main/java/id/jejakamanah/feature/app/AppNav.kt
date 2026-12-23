@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import id.jejakamanah.feature.area.AreasScreen
 import id.jejakamanah.feature.bank.DepositDetailScreen
 import id.jejakamanah.feature.bank.DepositScreen
 import id.jejakamanah.feature.handover.GiveHandoverScreen
@@ -179,6 +180,7 @@ private fun MainApp(me: Me, vm: AppViewModel, logout: () -> Unit, openDownload: 
         },
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
     ) { pad ->
+        val manageAreas: (() -> Unit)? = if (me.can("area.manage")) ({ nav.navigate("areas") }) else null
         NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
             composable("home") {
                 HomeScreen(
@@ -284,6 +286,7 @@ private fun MainApp(me: Me, vm: AppViewModel, logout: () -> Unit, openDownload: 
                 AccountScreen(
                     me = me, unsent = unsent, switchingMode = switching, onSwitchMode = switchMode,
                     onChangePassword = { nav.navigate("password") }, onQueue = { nav.navigate("queue") }, onLogout = logout,
+                    onAreas = if (me.can("area.manage")) ({ nav.navigate("areas") }) else null,
                 )
             }
             composable("boxes") {
@@ -292,8 +295,9 @@ private fun MainApp(me: Me, vm: AppViewModel, logout: () -> Unit, openDownload: 
                     onOpen = { nav.navigate("box/$it") }, onAdd = { nav.navigate("box/new") }, onScan = { nav.navigate("scan") },
                 )
             }
-            composable("box/new") { BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { id -> nav.navigate("box/$id") { popUpTo("box/new") { inclusive = true } } }) }
-            composable("box/{id}/edit") { BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { nav.popBackStack() }) }
+            composable("box/new") { BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { id -> nav.navigate("box/$id") { popUpTo("box/new") { inclusive = true } } }, onManageAreas = manageAreas) }
+            composable("box/{id}/edit") { BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { nav.popBackStack() }, onManageAreas = manageAreas) }
+            composable("areas") { AreasScreen(onBack = { nav.popBackStack() }) }
             composable("box/{id}") { BoxDetailScreen(canEdit = me.can("box.edit"), onBack = { nav.popBackStack() }, onEdit = { nav.navigate("box/$it/edit") }) }
             composable("scan") {
                 ScanQrScreen(

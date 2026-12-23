@@ -20,14 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
-import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,6 +50,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.jejakamanah.core.ui.component.SelectField
+import id.jejakamanah.core.ui.component.SelectOption
 import id.jejakamanah.core.ui.component.Banner
 import id.jejakamanah.core.ui.component.BottomActions
 import id.jejakamanah.core.ui.component.CardBox
@@ -78,7 +79,7 @@ import kotlin.math.roundToInt
 
 /** M09 Form tambah/ubah kotak: lokasi → data → foto. Tersimpan di HP dulu, dikirim saat ada sinyal. */
 @Composable
-fun BoxFormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, vm: BoxFormViewModel = hiltViewModel()) {
+fun BoxFormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, onManageAreas: (() -> Unit)? = null, vm: BoxFormViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(ui.saved) { if (ui.saved) onSaved(vm.boxId) }
     ui.capturing?.let { kind ->
@@ -107,7 +108,7 @@ fun BoxFormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, vm: BoxFormVie
             StepHeader(ui.step, vm.isEdit)
             when (ui.step) {
                 1 -> LocationStep(ui, vm)
-                2 -> DataStep(ui, vm)
+                2 -> DataStep(ui, vm, onManageAreas)
                 else -> PhotoStep(ui, vm)
             }
         }
@@ -208,10 +209,9 @@ private fun DuplicateSheet(ui: BoxFormUi, vm: BoxFormViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormUi, vm: BoxFormViewModel) {
+private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormUi, vm: BoxFormViewModel, onManageAreas: (() -> Unit)?) {
     val f = ui.form
     val areas by vm.areas.collectAsStateWithLifecycle()
-    var open by remember { mutableStateOf(false) }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (ui.offlineCheck) Banner("Tanpa sinyal. Cek kotak terdekat dan alamat otomatis dilakukan saat data terkirim.")
         LabeledField("Nama tempat *", f.placeName, { v -> vm.edit { it.copy(placeName = v) } }, helper = "Nama toko, masjid, atau tempat kotak dipasang.", error = ui.errors["placeName"])
@@ -221,34 +221,29 @@ private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormU
             helper = if (f.addressFromGoogle) "Diisi otomatis dari peta. Ubah bila kurang tepat." else null, singleLine = false,
         )
         LabeledField("Patokan", f.landmark, { v -> vm.edit { it.copy(landmark = v) } }, helper = "Membantu petugas lain menemukan kotak.")
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Area *", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Box {
-                OutlinedTextField(
-                    value = areas.firstOrNull { it.id == f.areaId }?.let { "${it.name} (${it.code})" } ?: "",
-                    onValueChange = {},
-                    readOnly = true,
-                    placeholder = { Text("Pilih area", color = Slate500) },
-                    isError = ui.errors["area"] != null,
-                    trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, null) },
-                    shape = MaterialTheme.shapes.small,
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Box(Modifier.matchParentSize().clickable(onClickLabel = "Pilih area") { open = true })
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    areas.forEach { a ->
-                        DropdownMenuItem(text = { Text("${a.name} (${a.code})") }, onClick = { vm.edit { it.copy(areaId = a.id) }; open = false })
-                    }
+        val area = areas.firstOrNull { it.id == f.areaId }
+        SelectField(
+            label = "Area *",
+            options = areas.map { SelectOption(it.id, "${it.name} (${it.code})", it.code) },
+            selectedId = f.areaId,
+            onSelect = { id -> vm.edit { it.copy(areaId = id) } },
+            placeholder = "Pilih area",
+            searchPlaceholder = "Cari nama atau kode area",
+            error = ui.errors["area"] ?: if (areas.isEmpty()) {
+                if (onManageAreas != null) "Belum ada area. Tambahkan dulu lewat tombol di daftar area."
+                else "Belum ada daftar area. Pastikan ada sinyal lalu coba lagi."
+            } else null,
+            helper = if (!vm.isEdit && area != null && f.code.isBlank()) "Kode kotak dibuat otomatis: JA-${area.code}-…" else null,
+            footer = onManageAreas?.let { go ->
+                { close ->
+                    DropdownMenuItem(
+                        text = { Text("Tambah atau ubah area", color = Navy800, fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = { Icon(Icons.Outlined.Add, null, tint = Navy800) },
+                        onClick = { close(); go() },
+                    )
                 }
-            }
-            val err = ui.errors["area"] ?: if (areas.isEmpty()) "Belum ada daftar area. Pastikan ada sinyal; bila tetap kosong, minta admin menambah area di web." else null
-            val area = areas.firstOrNull { it.id == f.areaId }
-            Text(
-                err ?: if (!vm.isEdit && area != null && f.code.isBlank()) "Kode kotak dibuat otomatis: JA-${area.code}-…" else " ",
-                style = MaterialTheme.typography.bodySmall, color = if (err != null) MaterialTheme.colorScheme.error else Slate500,
-            )
-        }
+            },
+        )
         if (!vm.isEdit) {
             LabeledField("Kode lama (bila ada)", f.code, { v -> vm.edit { it.copy(code = v.uppercase()) } }, helper = "Isi bila kotak sudah punya kode di catatan kertas. Kosongkan untuk kode otomatis.")
         }

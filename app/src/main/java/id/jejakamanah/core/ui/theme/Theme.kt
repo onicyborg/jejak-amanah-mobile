@@ -21,6 +21,9 @@ private val LightColors = lightColorScheme(
     surface = Color.White, onSurface = Slate900,
     surfaceVariant = Navy50, onSurfaceVariant = Slate700,
     outline = Slate200,
+    // Dialog, menu, dan lembar memakai warna "container"; tanpa ini Material memberi ungu muda bawaan.
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White, surfaceTint = Color.Transparent,
 )
 
 @Composable

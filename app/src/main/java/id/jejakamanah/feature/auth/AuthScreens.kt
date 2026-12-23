@@ -100,7 +100,7 @@ fun LoginScreen(vm: LoginViewModel = hiltViewModel()) {
                 Text("Setiap amanah sampai tujuan.", style = MaterialTheme.typography.bodyMedium, color = Slate500)
             }
             if (ui.challengeId == null) {
-                LabeledField("Nomor HP atau username", ui.identifier, vm::onIdentifier, helper = "Contoh: 0812 3456 7890", keyboard = KeyboardType.Phone)
+                LabeledField("Nomor HP atau username", ui.identifier, vm::onIdentifier, placeholder = "Mis. 0812 3456 7890 atau fauzi", keyboard = KeyboardType.Email)
                 LabeledField("Kata sandi", ui.password, vm::onPassword, helper = "Lupa kata sandi? Hubungi admin.", password = !show, error = ui.error)
                 Row(Modifier.clickable { show = !show }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null, tint = Navy800, modifier = Modifier.size(18.dp))

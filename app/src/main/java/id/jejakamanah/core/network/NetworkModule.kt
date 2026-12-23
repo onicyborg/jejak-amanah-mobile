@@ -6,6 +6,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import id.jejakamanah.BuildConfig
 import id.jejakamanah.data.remote.api.apis.AppApi
+import id.jejakamanah.data.remote.api.apis.AreasApi
 import id.jejakamanah.data.remote.api.apis.AuthApi
 import id.jejakamanah.data.remote.api.apis.BoxesApi
 import id.jejakamanah.data.remote.api.apis.GeocodingApi
@@ -39,6 +40,12 @@ interface BoxRawApi {
 
     @PATCH("api/v1/boxes/{id}")
     suspend fun patch(@Path("id") id: String, @Body body: JsonObject): Response<BoxResponse>
+}
+
+/** PATCH area hanya mengirim field yang berubah (DTO hasil generate mengirim null untuk field kosong). */
+interface AreaRawApi {
+    @PATCH("api/v1/areas/{id}")
+    suspend fun patch(@Path("id") id: String, @Body body: JsonObject): Response<id.jejakamanah.data.remote.api.models.AreaResponse>
 }
 
 /** Retrofit menolak @Body pada @DELETE hasil generate; hapus pengambilan butuh alasan di body (FR-TRIP-007). */
@@ -100,6 +107,8 @@ object NetworkModule {
     @Provides @Singleton fun syncApi(r: Retrofit): SyncApi = r.create(SyncApi::class.java)
     @Provides @Singleton fun geocodingApi(r: Retrofit): GeocodingApi = r.create(GeocodingApi::class.java)
     @Provides @Singleton fun boxRawApi(r: Retrofit): BoxRawApi = r.create(BoxRawApi::class.java)
+    @Provides @Singleton fun areasApi(r: Retrofit): AreasApi = r.create(AreasApi::class.java)
+    @Provides @Singleton fun areaRawApi(r: Retrofit): AreaRawApi = r.create(AreaRawApi::class.java)
     @Provides @Singleton fun tripRawApi(r: Retrofit): TripRawApi = r.create(TripRawApi::class.java)
     @Provides @Singleton fun tripsApi(r: Retrofit): id.jejakamanah.data.remote.api.apis.TripsApi = r.create(id.jejakamanah.data.remote.api.apis.TripsApi::class.java)
     @Provides @Singleton fun cashApi(r: Retrofit): id.jejakamanah.data.remote.api.apis.CashApi = r.create(id.jejakamanah.data.remote.api.apis.CashApi::class.java)

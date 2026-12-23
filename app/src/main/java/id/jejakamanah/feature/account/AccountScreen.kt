@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sync
@@ -63,6 +64,7 @@ fun AccountScreen(
     onChangePassword: () -> Unit,
     onQueue: () -> Unit,
     onLogout: () -> Unit,
+    onAreas: (() -> Unit)? = null,
 ) {
     var confirmLogout by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
@@ -95,6 +97,11 @@ fun AccountScreen(
                         Icon(Icons.Outlined.Computer, null, tint = Slate500, modifier = Modifier.size(20.dp))
                         Text("Fitur super admin (pengguna, master, pengaturan, verifikasi) ada di web.", style = MaterialTheme.typography.bodySmall, color = Slate500)
                     }
+                }
+            }
+            if (onAreas != null) {
+                Section("DATA LAPANGAN") {
+                    Item(Icons.Outlined.Map, "Kelola area", "Tambah, ubah, atau nonaktifkan area", onClick = onAreas)
                 }
             }
             Section("KEAMANAN") {
