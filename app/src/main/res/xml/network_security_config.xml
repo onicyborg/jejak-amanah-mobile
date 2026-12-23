@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rilis: hanya HTTPS. Pinning sertifikat ditambahkan saat domain produksi siap (NFR-SEC-09). -->
+<!-- Rilis: hanya HTTPS. Pinning sertifikat ditambahkan saat domain produksi siap (NFR-SEC-09, Tahap D). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
+    <!-- Presentasi lokal v1.0-rc lewat `adb reverse`: lalu lintas tidak keluar dari HP. Hapus di Tahap D. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

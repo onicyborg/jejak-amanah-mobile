@@ -71,11 +71,16 @@ class AppViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { session.restore() }
-        // Setelah masuk atau ganti mode: kirim antrean dan tarik kotak + area terbaru.
+        // Setelah masuk, ganti mode, atau selesai ganti kata sandi wajib (sebelumnya server menolak 403):
+        // kirim antrean dan tarik kotak + area terbaru.
         viewModelScope.launch {
-            state.map { (it as? SessionState.SignedIn)?.me?.let { me -> me.id to me.effectiveRole } }
+            state.map { s ->
+                (s as? SessionState.SignedIn)?.me
+                    ?.takeIf { it.effectiveRole != null && !it.mustChangePassword }
+                    ?.let { me -> me.id to me.effectiveRole }
+            }
                 .distinctUntilChanged()
-                .collect { key -> if (key?.second != null) SyncWorker.enqueue(ctx) }
+                .collect { key -> if (key != null) SyncWorker.enqueue(ctx) }
         }
     }
 

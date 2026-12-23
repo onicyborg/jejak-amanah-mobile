@@ -90,6 +90,8 @@ android {
                 "\"${keystoreProps.getProperty("api.baseUrl", "https://api.jejakamanah.id/")}\"",
             )
             signingConfig = signingConfigs.findByName("release")
+            // HP lapangan semuanya ARM: buang library native x86 MapLibre agar APK jauh lebih kecil.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
 
