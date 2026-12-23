@@ -11,12 +11,18 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddLocationAlt
+import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.MoveDown
+import androidx.compose.material.icons.outlined.Warehouse
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +53,8 @@ import id.jejakamanah.core.ui.component.CardBox
 import id.jejakamanah.core.ui.component.EmptyState
 import id.jejakamanah.core.ui.component.ErrorState
 import id.jejakamanah.core.ui.component.LoadingState
+import id.jejakamanah.core.ui.component.LabeledField
+import id.jejakamanah.core.ui.component.PrimaryButton
 import id.jejakamanah.core.ui.component.SecondaryButton
 import id.jejakamanah.core.ui.component.TopBar
 import id.jejakamanah.core.ui.photo.BoxPhoto
@@ -61,15 +69,28 @@ import java.time.Instant
 /** M08 Detail kotak: foto, data, navigasi, riwayat. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BoxDetailScreen(canEdit: Boolean, onBack: () -> Unit, onEdit: (String) -> Unit, vm: BoxDetailViewModel = hiltViewModel()) {
+fun BoxDetailScreen(
+    canEdit: Boolean,
+    onBack: () -> Unit,
+    onEdit: (String) -> Unit,
+    canPlace: Boolean = false,
+    onPlace: (String) -> Unit = {},
+    onMove: (String) -> Unit = {},
+    onRecordPickup: (tripId: String, boxId: String) -> Unit = { _, _ -> },
+    onStartTrip: () -> Unit = {},
+    vm: BoxDetailViewModel = hiltViewModel(),
+) {
     val box by vm.box.collectAsStateWithLifecycle()
+    val trip by vm.trip.collectAsStateWithLifecycle()
+    var showWithdraw by remember { mutableStateOf(false) }
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     var showHistory by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopBar("Detail kotak", onBack = onBack) {
-            if (canEdit && box != null) IconButton(onClick = { onEdit(vm.boxId) }) { Icon(Icons.Outlined.Edit, "Ubah kotak", tint = Navy800) }
+            // Kotak tidak terpasang: lokasi diisi lewat "Pasang di sini", bukan ubah data.
+            if (canEdit && box?.status == "ACTIVE") IconButton(onClick = { onEdit(vm.boxId) }) { Icon(Icons.Outlined.Edit, "Ubah kotak", tint = Navy800) }
         }
         val b = box
         if (b == null) {
@@ -114,6 +135,11 @@ fun BoxDetailScreen(canEdit: Boolean, onBack: () -> Unit, onEdit: (String) -> Un
                 Text(listOfNotNull(b.address, b.landmark?.let { "Patokan: $it" }).joinToString(". ").ifBlank { "Belum diisi" }, style = MaterialTheme.typography.bodyMedium)
                 Text("%.5f, %.5f".format(java.util.Locale.US, b.lat, b.lng), style = MaterialTheme.typography.bodySmall, color = Slate500, fontFamily = JetBrainsMono)
             }
+            if (canPlace) PlacementCard(
+                status = b.status, trip = trip,
+                onPlace = { onPlace(b.id) }, onMove = { onMove(b.id) }, onWithdraw = { showWithdraw = true },
+                onRecordPickup = { trip.tripId?.let { onRecordPickup(it, b.id) } }, onStartTrip = onStartTrip,
+            )
             b.notes?.let { CardBox { Text("Catatan", style = MaterialTheme.typography.titleMedium); Text(it, style = MaterialTheme.typography.bodyMedium) } }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (b.lat != null && b.lng != null) {
@@ -121,6 +147,10 @@ fun BoxDetailScreen(canEdit: Boolean, onBack: () -> Unit, onEdit: (String) -> Un
                 }
                 SecondaryButton("Riwayat", { showHistory = true; vm.loadHistory() }, Modifier.weight(1f), Icons.Outlined.History, enabled = !b.pendingSync || b.code != null)
             }
+        }
+        if (showWithdraw) WithdrawSheet(b.displayName, onDismiss = { showWithdraw = false }) { reason ->
+            vm.withdraw(reason)
+            showWithdraw = false
         }
         if (showHistory) {
             ModalBottomSheet(onDismissRequest = { showHistory = false }, containerColor = Color.White) {
@@ -154,5 +184,63 @@ private fun InfoRow(label: String, value: String, mono: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = Slate500, modifier = Modifier.weight(0.42f))
         Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = if (mono) JetBrainsMono else null, textAlign = TextAlign.End, modifier = Modifier.weight(0.58f))
+    }
+}
+
+/** Pasang (kotak gudang) atau tarik/pindah (kotak terpasang, saat perjalanan). FR-BOX-017..019. */
+@Composable
+private fun PlacementCard(
+    status: String,
+    trip: TripContext,
+    onPlace: () -> Unit,
+    onMove: () -> Unit,
+    onWithdraw: () -> Unit,
+    onRecordPickup: () -> Unit,
+    onStartTrip: () -> Unit,
+) {
+    when (placementAction(status, trip)) {
+        PlacementAction.PLACE -> CardBox {
+            Text("Kotak di gudang", style = MaterialTheme.typography.titleMedium)
+            Text("Pasang kotak ini di tempat titipan: tentukan titik, isi data tempat, lalu foto.", style = MaterialTheme.typography.bodyMedium)
+            PrimaryButton("Pasang di sini", onPlace, icon = Icons.Outlined.AddLocationAlt)
+        }
+        PlacementAction.NONE -> Unit
+        else -> CardBox {
+            Text("Tarik atau pindahkan kotak", style = MaterialTheme.typography.titleMedium)
+            when (placementAction(status, trip)) {
+                PlacementAction.START_TRIP -> {
+                    Text("Bisa dilakukan saat perjalanan berjalan, supaya isi kotak ikut tercatat.", style = MaterialTheme.typography.bodyMedium, color = Slate500)
+                    SecondaryButton("Mulai perjalanan", onStartTrip, icon = Icons.Outlined.DirectionsWalk)
+                }
+                PlacementAction.RECORD_PICKUP -> {
+                    Text("Catat dulu pengambilan isi kotak ini di perjalanan Anda, lalu kembali ke sini.", style = MaterialTheme.typography.bodyMedium, color = Slate500)
+                    PrimaryButton("Catat pengambilan", onRecordPickup, icon = Icons.Outlined.Inventory2)
+                }
+                else -> {
+                    Text("Isi kotak sudah tercatat di perjalanan ini.", style = MaterialTheme.typography.bodyMedium, color = Slate500)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SecondaryButton("Tarik kotak", onWithdraw, Modifier.weight(1f), Icons.Outlined.Warehouse)
+                        SecondaryButton("Pindahkan", onMove, Modifier.weight(1f), Icons.Outlined.MoveDown)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WithdrawSheet(name: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var reason by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Tarik kotak dari tempatnya?", style = MaterialTheme.typography.titleLarge, color = Navy800)
+            Text("$name akan kembali ke gudang. Tempat ini tetap tercatat di riwayat penempatan.", style = MaterialTheme.typography.bodyMedium)
+            LabeledField("Alasan *", reason, { reason = it }, helper = "Contoh: tempat tutup, pemilik minta kotak diambil.", singleLine = false)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton("Batal", onDismiss, Modifier.weight(1f))
+                PrimaryButton("Tarik kotak", { onConfirm(reason) }, Modifier.weight(1f), enabled = reason.trim().length >= 3)
+            }
+        }
     }
 }

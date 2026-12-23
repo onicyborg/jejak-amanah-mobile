@@ -22,9 +22,18 @@ import kotlin.math.roundToInt
 
 data class ProcessedPhoto(val file: File, val sha256: String, val sizeBytes: Long, val capturedAtMs: Long)
 
-/** Baris watermark (SRS §12): waktu WIB, koordinat + akurasi, nama, konteks. */
-fun watermarkLines(atMs: Long, fix: GeoFix?, userName: String, context: String): List<String> {
-    val time = id.jejakamanah.core.format.formatDateTime(java.time.Instant.ofEpochMilli(atMs))
+/**
+ * Baris watermark (SRS §12): waktu di zona tempat foto diambil (WIB/WITA/WIT), koordinat + akurasi, nama, konteks.
+ * Zona = zona waktu HP, yang diatur otomatis dari jaringan operator di tempat itu.
+ */
+fun watermarkLines(
+    atMs: Long,
+    fix: GeoFix?,
+    userName: String,
+    context: String,
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): List<String> {
+    val time = id.jejakamanah.core.format.formatDateTimeIn(java.time.Instant.ofEpochMilli(atMs), zone)
     val loc = fix?.let { "%.5f, %.5f (±%d m)".format(Locale.US, it.lat, it.lng, it.accuracyM.roundToInt()) } ?: "Lokasi belum didapat"
     return listOf("$time · $loc", "$userName · $context")
 }
@@ -58,9 +67,11 @@ fun processPhoto(ctx: Context, raw: File, out: File, lines: List<String>, fix: G
     out.parentFile?.mkdirs()
     out.outputStream().use { mutable.compress(Bitmap.CompressFormat.JPEG, 80, it) }
     ExifInterface(out).apply {
-        val fmt = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("Asia/Jakarta") }
+        // Sama dengan watermark: jam setempat + selisihnya dari UTC.
+        val zone = TimeZone.getDefault()
+        val fmt = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).apply { timeZone = zone }
         setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, fmt.format(atMs))
-        setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, "+07:00")
+        setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, SimpleDateFormat("XXX", Locale.US).apply { timeZone = zone }.format(atMs))
         fix?.let { setLatLong(it.lat, it.lng) }
         saveAttributes()
     }

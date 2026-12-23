@@ -30,6 +30,9 @@ import kotlinx.coroutines.launch
 
 data class PhotoSlot(val mediaId: String, val isNew: Boolean)
 
+/** CREATE kotak baru terpasang, EDIT ubah data, PLACE pasang kotak gudang, MOVE pindah ke tempat baru. */
+enum class FormMode { CREATE, EDIT, PLACE, MOVE }
+
 data class BoxFormUi(
     val step: Int = 1,
     val form: BoxForm = BoxForm(),
@@ -58,17 +61,30 @@ class BoxFormViewModel @Inject constructor(
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val editId: String? = handle["id"]
-    val isEdit = editId != null
+    val mode = when {
+        editId == null -> FormMode.CREATE
+        handle.get<String>("mode") == "place" -> FormMode.PLACE
+        handle.get<String>("mode") == "move" -> FormMode.MOVE
+        else -> FormMode.EDIT
+    }
+    val isEdit = mode == FormMode.EDIT
     val boxId: String = editId ?: uuid7()
     private var original: BoxEntity? = null
 
-    private val _ui = MutableStateFlow(BoxFormUi(step = if (editId != null) 2 else 1))
+    private val _ui = MutableStateFlow(BoxFormUi(step = if (mode == FormMode.EDIT) 2 else 1))
     val ui = _ui.asStateFlow()
     val areas = repo.activeAreas().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val userName: String get() = (session.state.value as? SessionState.SignedIn)?.me?.displayName ?: "-"
 
     init {
-        if (editId != null) {
+        if (mode == FormMode.PLACE || mode == FormMode.MOVE) {
+            // Tempat baru: mulai kosong; area awal = area kotak sekarang (bisa diganti).
+            viewModelScope.launch {
+                val b = repo.get(boxId) ?: return@launch
+                original = b
+                _ui.update { it.copy(form = BoxForm(areaId = b.areaId, code = b.code ?: "")) }
+            }
+        } else if (editId != null) {
             viewModelScope.launch {
                 val b = repo.get(editId) ?: return@launch
                 original = b
@@ -111,7 +127,7 @@ class BoxFormViewModel @Inject constructor(
         if (f.lat == null || f.lng == null) return
         _ui.update { it.copy(locating = true) }
         viewModelScope.launch {
-            val near = runCatching { repo.nearby(f.lat, f.lng) }
+            val near = runCatching { repo.nearby(f.lat, f.lng, excludeId = if (mode == FormMode.CREATE) null else boxId) }
             val geo = if (f.address.isBlank()) repo.reverseGeocode(f.lat, f.lng) else null
             _ui.update { s ->
                 val form = if (geo != null) s.form.copy(address = geo.address, addressFromGoogle = true, googlePlaceId = geo.placeId) else s.form
@@ -138,6 +154,7 @@ class BoxFormViewModel @Inject constructor(
             if (f.placeName.isBlank()) put("placeName", "Isi nama tempat.")
             if (f.areaId == null) put("area", "Pilih area.")
             if (f.targetIntervalDays.isNotBlank() && (f.targetIntervalDays.toIntOrNull() ?: 0) !in 1..365) put("target", "Isi angka 1–365 hari.")
+            if (mode == FormMode.MOVE && f.reason.trim().length < 3) put("reason", "Tulis alasan pindah, mis. toko pindah alamat.")
         }
         _ui.update { if (e.isEmpty()) it.copy(step = 3) else it.copy(errors = e) }
     }
@@ -170,8 +187,11 @@ class BoxFormViewModel @Inject constructor(
         _ui.update { it.copy(saving = true) }
         viewModelScope.launch {
             val orig = original
-            if (orig == null) {
-                repo.createLocal(boxId, s.form, me, area, s.photos.map { (k, v) -> id.jejakamanah.domain.model.BoxPhotoRef(k, v.mediaId) })
+            val refs = s.photos.map { (k, v) -> id.jejakamanah.domain.model.BoxPhotoRef(k, v.mediaId) }
+            if (mode == FormMode.PLACE || mode == FormMode.MOVE) {
+                repo.placeLocal(orig ?: return@launch, s.form, area, refs, moveReason = if (mode == FormMode.MOVE) s.form.reason else null)
+            } else if (orig == null) {
+                repo.createLocal(boxId, s.form, me, area, refs)
             } else {
                 repo.updateLocal(orig, s.form, area)
                 s.photos.filter { it.value.isNew }.forEach { (kind, slot) -> repo.get(boxId)?.let { repo.addPhotoLocal(it, kind, slot.mediaId) } }

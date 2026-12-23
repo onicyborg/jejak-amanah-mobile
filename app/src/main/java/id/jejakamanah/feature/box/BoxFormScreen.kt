@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GpsFixed
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,7 +80,13 @@ import kotlin.math.roundToInt
 
 /** M09 Form tambah/ubah kotak: lokasi → data → foto. Tersimpan di HP dulu, dikirim saat ada sinyal. */
 @Composable
-fun BoxFormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, onManageAreas: (() -> Unit)? = null, vm: BoxFormViewModel = hiltViewModel()) {
+fun BoxFormScreen(
+    onClose: () -> Unit,
+    onSaved: (String) -> Unit,
+    onManageAreas: (() -> Unit)? = null,
+    onStored: (() -> Unit)? = null,
+    vm: BoxFormViewModel = hiltViewModel(),
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(ui.saved) { if (ui.saved) onSaved(vm.boxId) }
     ui.capturing?.let { kind ->
@@ -104,10 +111,11 @@ fun BoxFormScreen(onClose: () -> Unit, onSaved: (String) -> Unit, onManageAreas:
         onCancel = onClose,
     ) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-            TopBar(if (vm.isEdit) "Ubah kotak" else "Tambah kotak", onBack = { if (ui.step > firstStep) vm.back() else onClose() })
+            val title = when (vm.mode) { FormMode.EDIT -> "Ubah kotak"; FormMode.PLACE -> "Pasang kotak"; FormMode.MOVE -> "Pindahkan kotak"; FormMode.CREATE -> "Tambah kotak" }
+            TopBar(title, onBack = { if (ui.step > firstStep) vm.back() else onClose() })
             StepHeader(ui.step, vm.isEdit)
             when (ui.step) {
-                1 -> LocationStep(ui, vm)
+                1 -> LocationStep(ui, vm, onStored.takeIf { vm.mode == FormMode.CREATE })
                 2 -> DataStep(ui, vm, onManageAreas)
                 else -> PhotoStep(ui, vm)
             }
@@ -131,7 +139,7 @@ private fun StepHeader(step: Int, edit: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.LocationStep(ui: BoxFormUi, vm: BoxFormViewModel) {
+private fun androidx.compose.foundation.layout.ColumnScope.LocationStep(ui: BoxFormUi, vm: BoxFormViewModel, onStored: (() -> Unit)?) {
     val f = ui.form
     // Dipanggil di dalam PermissionGate: izin lokasi sudah ada.
     LaunchedEffect(Unit) { if (f.lat == null && !ui.locating) vm.locate() }
@@ -175,6 +183,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.LocationStep(ui: BoxF
         if (showMap) Text("Geser peta sampai pin tepat di posisi kotak.", style = MaterialTheme.typography.bodySmall, color = Slate500)
         SecondaryButton(if (ui.locating) "Mencari lokasi…" else "Pakai lokasi saya", vm::locate, icon = Icons.Outlined.GpsFixed, enabled = !ui.locating)
         PrimaryButton("Simpan lokasi", vm::confirmLocation, enabled = ui.form.lat != null, loading = ui.locating && ui.form.lat != null, icon = Icons.Outlined.Check)
+        onStored?.let {
+            Text(
+                "Kotak belum dipasang? Catat sebagai kotak gudang",
+                style = MaterialTheme.typography.labelLarge, color = Navy800, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = it).padding(vertical = 10.dp),
+            )
+        }
     }
     if (ui.showDuplicate) DuplicateSheet(ui, vm)
 }
@@ -214,6 +229,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormU
     val areas by vm.areas.collectAsStateWithLifecycle()
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (ui.offlineCheck) Banner("Tanpa sinyal. Cek kotak terdekat dan alamat otomatis dilakukan saat data terkirim.")
+        if (vm.mode == FormMode.PLACE || vm.mode == FormMode.MOVE) {
+            Banner(
+                "Kotak ${f.code.ifBlank { "ini" }} dipasang di tempat baru. Kode kotak tetap sama; area mengikuti tempat baru.",
+                icon = Icons.Outlined.Info, bg = Navy100, fg = Navy800,
+            )
+        }
+        if (vm.mode == FormMode.MOVE) {
+            LabeledField("Alasan pindah *", f.reason, { v -> vm.edit { it.copy(reason = v) } }, helper = "Contoh: toko pindah alamat, pemilik minta kotak dipindah.", error = ui.errors["reason"], singleLine = false)
+        }
         LabeledField("Nama tempat *", f.placeName, { v -> vm.edit { it.copy(placeName = v) } }, helper = "Nama toko, masjid, atau tempat kotak dipasang.", error = ui.errors["placeName"])
         LabeledField(
             if (f.addressFromGoogle) "Alamat (otomatis, bisa diubah)" else "Alamat",
@@ -233,7 +257,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormU
                 if (onManageAreas != null) "Belum ada area. Tambahkan dulu lewat tombol di daftar area."
                 else "Belum ada daftar area. Pastikan ada sinyal lalu coba lagi."
             } else null,
-            helper = if (!vm.isEdit && area != null && f.code.isBlank()) "Kode kotak dibuat otomatis: JA-${area.code}-…" else null,
+            helper = if (vm.mode == FormMode.CREATE && area != null && f.code.isBlank()) "Kode kotak dibuat otomatis: JA-${area.code}-…" else null,
             footer = onManageAreas?.let { go ->
                 { close ->
                     DropdownMenuItem(
@@ -244,13 +268,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormU
                 }
             },
         )
-        if (!vm.isEdit) {
+        if (vm.mode == FormMode.CREATE) {
             LabeledField("Kode lama (bila ada)", f.code, { v -> vm.edit { it.copy(code = v.uppercase()) } }, helper = "Isi bila kotak sudah punya kode di catatan kertas. Kosongkan untuk kode otomatis.")
         }
         LabeledField("Nama kontak di tempat", f.contactName, { v -> vm.edit { it.copy(contactName = v) } })
         LabeledField("No. HP kontak", f.contactPhone, { v -> vm.edit { it.copy(contactPhone = v) } }, keyboard = KeyboardType.Phone)
-        LabeledField("Target diambil setiap (hari)", f.targetIntervalDays, { v -> vm.edit { it.copy(targetIntervalDays = v.filter(Char::isDigit).take(3)) } }, keyboard = KeyboardType.Number, error = ui.errors["target"], helper = "Opsional.")
-        LabeledField("Catatan", f.notes, { v -> vm.edit { it.copy(notes = v) } }, singleLine = false)
+        // Target & catatan milik kotak, bukan tempat: tidak diubah saat pasang/pindah.
+        if (vm.mode == FormMode.CREATE || vm.mode == FormMode.EDIT) {
+            LabeledField("Target diambil setiap (hari)", f.targetIntervalDays, { v -> vm.edit { it.copy(targetIntervalDays = v.filter(Char::isDigit).take(3)) } }, keyboard = KeyboardType.Number, error = ui.errors["target"], helper = "Opsional.")
+            LabeledField("Catatan", f.notes, { v -> vm.edit { it.copy(notes = v) } }, singleLine = false)
+        }
     }
     BottomActions { PrimaryButton("Lanjut ke foto", vm::toPhotos, icon = Icons.Outlined.PhotoCamera) }
 }
@@ -272,7 +299,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.PhotoStep(ui: BoxForm
             if (missing == 0) "Foto wajib lengkap" else "${2 - missing} dari 2 foto wajib sudah diambil",
             style = MaterialTheme.typography.bodySmall, color = Slate500, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        PrimaryButton(if (vm.isEdit) "Simpan perubahan" else "Simpan kotak", vm::save, enabled = missing == 0, loading = ui.saving, icon = Icons.Outlined.Check)
+        val label = when (vm.mode) { FormMode.EDIT -> "Simpan perubahan"; FormMode.PLACE -> "Pasang kotak"; FormMode.MOVE -> "Simpan pindah"; FormMode.CREATE -> "Simpan kotak" }
+        PrimaryButton(label, vm::save, enabled = missing == 0, loading = ui.saving, icon = Icons.Outlined.Check)
     }
 }
 

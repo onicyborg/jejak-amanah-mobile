@@ -1,6 +1,8 @@
 package id.jejakamanah.core.ui.map
 
 import android.content.Context
+import android.provider.Settings
+import kotlin.math.pow
 import android.graphics.Color as AndroidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -30,6 +33,8 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.all
+import org.maplibre.android.style.expressions.Expression.eq
 import org.maplibre.android.style.expressions.Expression.get
 import org.maplibre.android.style.expressions.Expression.has
 import org.maplibre.android.style.expressions.Expression.literal
@@ -40,8 +45,10 @@ import org.maplibre.android.style.expressions.Expression.switchCase
 import org.maplibre.android.style.expressions.Expression.toNumber
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textColor
@@ -49,6 +56,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textField
 import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -62,6 +70,8 @@ private const val NAVY = "#1E3A5F"
 private const val SOURCE = "boxes"
 private const val CLUSTERS = "clusters"
 private const val POINTS = "points"
+private const val PULSE = "points-pulse"
+private const val PULSE_MS = 2200L
 
 private fun mapView(ctx: Context): MapView {
     MapLibre.getInstance(ctx)
@@ -159,11 +169,32 @@ fun BoxClusterMap(
                         textSize(13f), textColor(AndroidColor.WHITE), textAllowOverlap(true),
                     ),
                 )
+                // Lingkaran lembut di sekeliling titik agar terlihat di atas peta yang ramai.
+                s.addLayer(
+                    CircleLayer("points-halo", SOURCE).withFilter(not(has("point_count"))).withProperties(
+                        circleColor(get("color")),
+                        // Titik terpilih memakai detak sebagai gantinya, agar gelombang tidak tertutup lingkaran diam.
+                        circleOpacity(switchCase(get("selected"), literal(0f), literal(0.25f))),
+                        circleRadius(18f),
+                        circleStrokeWidth(1f), circleStrokeColor(get("color")),
+                        circleStrokeOpacity(switchCase(get("selected"), literal(0f), literal(0.5f))),
+                    ),
+                )
+                // Detak pelan, hanya untuk titik yang dipilih (lihat LaunchedEffect di bawah).
+                s.addLayer(
+                    CircleLayer(PULSE, SOURCE).withFilter(all(not(has("point_count")), eq(get("selected"), literal(true))))
+                        .withProperties(circleColor(get("color")), circleOpacity(0f), circleRadius(12f))
+                        .apply {
+                            // Tanpa transisi bawaan: nilai diatur tiap frame, transisi membuatnya tersendat.
+                            circleRadiusTransition = TransitionOptions(0, 0)
+                            circleOpacityTransition = TransitionOptions(0, 0)
+                        },
+                )
                 s.addLayer(
                     CircleLayer(POINTS, SOURCE).withFilter(not(has("point_count"))).withProperties(
                         circleColor(get("color")),
-                        circleRadius(switchCase(get("selected"), literal(11f), literal(8f))),
-                        circleStrokeWidth(switchCase(get("selected"), literal(3f), literal(2f))),
+                        circleRadius(switchCase(get("selected"), literal(12f), literal(10f))),
+                        circleStrokeWidth(3f),
                         circleStrokeColor(switchCase(get("selected"), literal(NAVY), literal("#FFFFFF"))),
                     ),
                 )
@@ -202,6 +233,31 @@ fun BoxClusterMap(
 
     LaunchedEffect(style, points, selectedId) {
         style?.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(features(points, selectedId))
+    }
+
+    // Detak pelan titik terpilih: lingkaran membesar dan memudar setiap 2 detik.
+    // Mati bila "Hapus animasi" aktif (skala animator 0). Berhenti saat layar ditinggalkan.
+    val animScale = remember {
+        Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }
+    LaunchedEffect(style, selectedId, animScale) {
+        val layer = style?.getLayerAs<CircleLayer>(PULSE) ?: return@LaunchedEffect
+        if (selectedId == null || animScale == 0f) {
+            layer.setProperties(circleOpacity(0f))
+            return@LaunchedEffect
+        }
+        try {
+            while (true) {
+                withFrameNanos { nanos ->
+                    // Gelombang keluar dari bawah titik (12 → 32), melambat di ujung dan memudar halus ke 0.
+                    val t = (nanos / 1_000_000L % PULSE_MS) / PULSE_MS.toFloat()
+                    val ease = 1f - (1f - t).pow(3)
+                    layer.setProperties(circleRadius(12f + 20f * ease), circleOpacity(0.45f * (1f - t).pow(2)))
+                }
+            }
+        } finally {
+            layer.setProperties(circleOpacity(0f))
+        }
     }
 
     AndroidView(factory = { view }, modifier = modifier)

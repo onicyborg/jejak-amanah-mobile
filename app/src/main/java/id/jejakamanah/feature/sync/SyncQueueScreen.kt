@@ -62,10 +62,8 @@ import id.jejakamanah.core.ui.theme.Red100
 import id.jejakamanah.core.ui.theme.Red800
 import id.jejakamanah.core.ui.theme.Slate200
 import id.jejakamanah.core.ui.theme.Slate500
-import id.jejakamanah.data.repository.BoxOp
 import id.jejakamanah.data.repository.BoxPhotoOp
 import id.jejakamanah.data.repository.BoxRepository
-import id.jejakamanah.data.repository.BoxUpdateOp
 import id.jejakamanah.data.repository.OpType
 import id.jejakamanah.data.repository.json
 import id.jejakamanah.domain.model.PhotoKind
@@ -100,17 +98,22 @@ class SyncQueueViewModel @Inject constructor(
     val items = combine(outbox.observeUnsent(), boxes.observeAll()) { ops, all ->
         val byId = all.associateBy { it.id }
         ops.map { op ->
-            val (boxId, label) = when (op.type) {
-                OpType.BOX_CREATE -> json.decodeFromString(BoxOp.serializer(), op.payloadJson).boxId to "Kotak baru"
-                OpType.BOX_UPDATE -> json.decodeFromString(BoxUpdateOp.serializer(), op.payloadJson).boxId to "Ubah data"
-                else -> json.decodeFromString(BoxPhotoOp.serializer(), op.payloadJson).let { it.boxId to "Foto ${PhotoKind.valueOf(it.kind).label.lowercase()}" }
+            val boxId = OpType.boxIdOf(op.type, op.payloadJson) ?: ""
+            val label = when (op.type) {
+                OpType.BOX_CREATE -> "Kotak baru"
+                OpType.BOX_UPDATE -> "Ubah data"
+                OpType.BOX_PLACE -> "Pasang kotak"
+                OpType.BOX_MOVE -> "Pindah kotak"
+                OpType.BOX_WITHDRAW -> "Tarik kotak"
+                OpType.BOX_PHOTO -> json.decodeFromString(BoxPhotoOp.serializer(), op.payloadJson).let { "Foto ${PhotoKind.valueOf(it.kind).label.lowercase()}" }
+                else -> "Perjalanan"
             }
             val b = byId[boxId]
             val nPhotos = if (op.type == OpType.BOX_CREATE) photos.forBox(boxId).count { !it.uploaded } else 0
             val parts = op.lastError?.split("|", limit = 2)
             QueueItem(
                 opId = op.opId, boxId = boxId,
-                title = "$label: ${b?.placeName ?: "-"}",
+                title = if (b == null) label else "$label: ${b.placeName ?: b.code ?: "-"}",
                 subtitle = listOfNotNull(
                     formatDateTime(Instant.ofEpochMilli(op.createdAtEpochMs)),
                     if (nPhotos > 0) "$nPhotos foto" else null,

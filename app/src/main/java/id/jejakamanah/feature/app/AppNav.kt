@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import id.jejakamanah.feature.area.AreasScreen
 import id.jejakamanah.feature.bank.DepositDetailScreen
 import id.jejakamanah.feature.bank.DepositScreen
@@ -79,6 +80,7 @@ import id.jejakamanah.feature.home.HomeScreen
 import id.jejakamanah.feature.map.MapScreen
 import id.jejakamanah.feature.qr.ScanQrScreen
 import id.jejakamanah.feature.sync.SyncQueueScreen
+import id.jejakamanah.feature.box.StoredBoxScreen
 import id.jejakamanah.feature.update.UpdateRequiredScreen
 import id.jejakamanah.feature.auth.TotpSetupScreen
 import id.jejakamanah.feature.batch.BatchDetailScreen
@@ -295,10 +297,34 @@ private fun MainApp(me: Me, vm: AppViewModel, logout: () -> Unit, openDownload: 
                     onOpen = { nav.navigate("box/$it") }, onAdd = { nav.navigate("box/new") }, onScan = { nav.navigate("scan") },
                 )
             }
-            composable("box/new") { BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { id -> nav.navigate("box/$id") { popUpTo("box/new") { inclusive = true } } }, onManageAreas = manageAreas) }
+            composable("box/new") {
+                BoxFormScreen(
+                    onClose = { nav.popBackStack() }, onSaved = { id -> nav.navigate("box/$id") { popUpTo("box/new") { inclusive = true } } }, onManageAreas = manageAreas,
+                    onStored = { nav.navigate("box/stored") { popUpTo("box/new") { inclusive = true } } },
+                )
+            }
+            composable("box/stored") { StoredBoxScreen(onClose = { nav.popBackStack() }, onSaved = { id -> nav.navigate("box/$id") { popUpTo("box/stored") { inclusive = true } } }) }
+            // Pasang (kotak gudang) dan pindah (saat perjalanan): form kotak dengan mode lain (FR-BOX-017/019).
+            for (mode in listOf("place", "move")) {
+                composable("box/{id}/$mode", arguments = listOf(navArgument("mode") { defaultValue = mode })) {
+                    BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { nav.popBackStack() }, onManageAreas = manageAreas)
+                }
+            }
             composable("box/{id}/edit") { BoxFormScreen(onClose = { nav.popBackStack() }, onSaved = { nav.popBackStack() }, onManageAreas = manageAreas) }
             composable("areas") { AreasScreen(onBack = { nav.popBackStack() }) }
-            composable("box/{id}") { BoxDetailScreen(canEdit = me.can("box.edit"), onBack = { nav.popBackStack() }, onEdit = { nav.navigate("box/$it/edit") }) }
+            composable("box/{id}") {
+                BoxDetailScreen(
+                    canEdit = me.can("box.edit"), onBack = { nav.popBackStack() }, onEdit = { nav.navigate("box/$it/edit") },
+                    canPlace = me.can("box.place"),
+                    onPlace = { nav.navigate("box/$it/place") }, onMove = { nav.navigate("box/$it/move") },
+                    // Buka perjalanan dengan kotak ini langsung siap dicatat (seperti hasil scan QR).
+                    onRecordPickup = { tripId, boxId ->
+                        nav.navigate("trip/$tripId")
+                        nav.currentBackStackEntry?.savedStateHandle?.set("scannedBox", boxId)
+                    },
+                    onStartTrip = { nav.navigate("trip/start") },
+                )
+            }
             composable("scan") {
                 ScanQrScreen(
                     onClose = { nav.popBackStack() },

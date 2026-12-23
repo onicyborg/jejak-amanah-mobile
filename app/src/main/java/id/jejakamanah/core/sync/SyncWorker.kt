@@ -28,10 +28,15 @@ import id.jejakamanah.data.remote.api.models.AddPhotoDto
 import id.jejakamanah.data.remote.api.models.BoxDto
 import id.jejakamanah.data.remote.api.models.BoxPhotoInput
 import id.jejakamanah.data.remote.api.models.CreateBoxDto
+import id.jejakamanah.data.remote.api.models.MoveBoxDto
+import id.jejakamanah.data.remote.api.models.PlaceBoxDto
+import id.jejakamanah.data.remote.api.models.WithdrawBoxDto
 import id.jejakamanah.data.remote.api.models.UploadUrlDto
 import id.jejakamanah.data.remote.api.models.UploadUrlResultDto
 import id.jejakamanah.data.repository.BoxOp
 import id.jejakamanah.data.repository.BoxPhotoOp
+import id.jejakamanah.data.repository.BoxPlaceOp
+import id.jejakamanah.data.repository.BoxWithdrawOp
 import id.jejakamanah.data.repository.BoxRepository
 import id.jejakamanah.data.repository.BoxUpdateOp
 import id.jejakamanah.data.repository.OpType
@@ -126,11 +131,8 @@ class SyncWorker @AssistedInject constructor(
     private fun runAttemptRetriesFailed() = inputData.getBoolean(KEY_INCLUDE_FAILED, false)
 
     private fun keyOf(op: SyncOutboxEntity): String = when (op.type) {
-        OpType.BOX_CREATE -> json.decodeFromString(BoxOp.serializer(), op.payloadJson).boxId
-        OpType.BOX_UPDATE -> json.decodeFromString(BoxUpdateOp.serializer(), op.payloadJson).boxId
-        OpType.BOX_PHOTO -> json.decodeFromString(BoxPhotoOp.serializer(), op.payloadJson).boxId
         in TripOpType.all -> "trip:" + json.decodeFromString(TripOp.serializer(), op.payloadJson).tripId
-        else -> op.opId
+        else -> OpType.boxIdOf(op.type, op.payloadJson) ?: op.opId
     }
 
     private suspend fun send(op: SyncOutboxEntity): BoxDto = when (op.type) {
@@ -148,6 +150,44 @@ class SyncWorker @AssistedInject constructor(
             val p = json.decodeFromString(BoxPhotoOp.serializer(), op.payloadJson)
             uploadMedia(p.mediaId)
             apiCall { boxesApi.boxesAddPhoto(p.boxId, AddPhotoDto(AddPhotoDto.Kind.valueOf(p.kind), UUID.fromString(p.mediaId))) }.data
+        }
+        OpType.BOX_PLACE, OpType.BOX_MOVE -> {
+            val p = json.decodeFromString(BoxPlaceOp.serializer(), op.payloadJson)
+            p.photos.forEach { uploadMedia(it.mediaId) }
+            val photos = p.photos.map { BoxPhotoInput(BoxPhotoInput.Kind.valueOf(it.kind), UUID.fromString(it.mediaId)) }
+            if (op.type == OpType.BOX_PLACE) {
+                apiCall {
+                    boxesApi.boxesPlace(
+                        p.boxId,
+                        PlaceBoxDto(
+                            placeName = p.placeName, areaId = UUID.fromString(p.areaId), lat = p.lat, lng = p.lng,
+                            placementId = UUID.fromString(p.placementId), photos = photos, gpsAccuracyM = p.accuracyM,
+                            address = p.address, addressSource = PlaceBoxDto.AddressSource.valueOf(p.addressSource),
+                            googlePlaceId = p.googlePlaceId, landmark = p.landmark,
+                            contactName = p.contactName, contactPhone = p.contactPhone, duplicateOverrideReason = p.duplicateReason,
+                        ),
+                    )
+                }.data
+            } else {
+                apiCall {
+                    boxesApi.boxesMove(
+                        p.boxId,
+                        MoveBoxDto(
+                            placeName = p.placeName, areaId = UUID.fromString(p.areaId), lat = p.lat, lng = p.lng,
+                            placementId = UUID.fromString(p.placementId), photos = photos, reason = p.reason ?: "-",
+                            gpsAccuracyM = p.accuracyM, address = p.address,
+                            addressSource = MoveBoxDto.AddressSource.valueOf(p.addressSource), googlePlaceId = p.googlePlaceId,
+                            landmark = p.landmark, contactName = p.contactName, contactPhone = p.contactPhone,
+                            duplicateOverrideReason = p.duplicateReason,
+                        ),
+                    )
+                }.data
+            }
+        }
+        // Isi kotak sudah dicatat sebagai pengambilan di perjalanan (dikirim lebih dulu, urutan antrean).
+        OpType.BOX_WITHDRAW -> {
+            val w = json.decodeFromString(BoxWithdrawOp.serializer(), op.payloadJson)
+            apiCall { boxesApi.boxesWithdraw(w.boxId, WithdrawBoxDto(reason = w.reason)) }.data
         }
         else -> error("Jenis operasi tidak dikenal: ${op.type}")
     }

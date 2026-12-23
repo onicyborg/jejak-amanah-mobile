@@ -37,6 +37,8 @@ data class BoxForm(
     val notes: String = "",
     val targetIntervalDays: String = "",
     val duplicateReason: String? = null,
+    /** Alasan pindah (hanya saat memindahkan kotak). */
+    val reason: String = "",
 )
 
 data class NearbyBox(val id: String, val code: String, val placeName: String, val distanceM: Int)

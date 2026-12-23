@@ -44,10 +44,47 @@ fun BoxEntity.photos(): List<BoxPhotoRef> = runCatching { json.decodeFromString(
 @Serializable data class BoxPhotoOp(val boxId: String, val kind: String, val mediaId: String)
 @Serializable data class BoxUpdateOp(val boxId: String, val fields: Map<String, String?>)
 
+/** Pasang/pindah: isian disimpan utuh di antrean (BR-35/36), karena kotak di HP bisa berubah lagi. */
+@Serializable
+data class BoxPlaceOp(
+    val boxId: String,
+    val placementId: String,
+    val placeName: String,
+    val areaId: String,
+    val lat: Double,
+    val lng: Double,
+    val accuracyM: Double? = null,
+    val address: String? = null,
+    val addressSource: String = "MANUAL",
+    val googlePlaceId: String? = null,
+    val landmark: String? = null,
+    val contactName: String? = null,
+    val contactPhone: String? = null,
+    val duplicateReason: String? = null,
+    val photos: List<BoxPhotoRef> = emptyList(),
+    /** Hanya untuk pindah. */
+    val reason: String? = null,
+)
+
+@Serializable data class BoxWithdrawOp(val boxId: String, val reason: String)
+
 object OpType {
     const val BOX_CREATE = "BOX_CREATE"
     const val BOX_UPDATE = "BOX_UPDATE"
     const val BOX_PHOTO = "BOX_PHOTO"
+    const val BOX_PLACE = "BOX_PLACE"
+    const val BOX_MOVE = "BOX_MOVE"
+    const val BOX_WITHDRAW = "BOX_WITHDRAW"
+
+    /** Jenis operasi kotak dan id kotaknya (antrean M24, urutan kirim). */
+    fun boxIdOf(type: String, payload: String): String? = when (type) {
+        BOX_CREATE -> json.decodeFromString(BoxOp.serializer(), payload).boxId
+        BOX_UPDATE -> json.decodeFromString(BoxUpdateOp.serializer(), payload).boxId
+        BOX_PHOTO -> json.decodeFromString(BoxPhotoOp.serializer(), payload).boxId
+        BOX_PLACE, BOX_MOVE -> json.decodeFromString(BoxPlaceOp.serializer(), payload).boxId
+        BOX_WITHDRAW -> json.decodeFromString(BoxWithdrawOp.serializer(), payload).boxId
+        else -> null
+    }
 }
 
 data class HistoryItem(val title: String, val note: String?, val actor: String, val atIso: String)
@@ -149,6 +186,60 @@ class BoxRepository @Inject constructor(
         enqueue(OpType.BOX_UPDATE, json.encodeToString(BoxUpdateOp.serializer(), BoxUpdateOp(box.id, fields)))
     }
 
+    /** Kotak gudang (FR-BOX-001, BR-37): cukup kode stiker; area opsional, tanpa lokasi dan foto. */
+    suspend fun createStoredLocal(id: String, code: String, area: AreaEntity?, notes: String, me: Me) {
+        val now = System.currentTimeMillis()
+        boxes.upsert(
+            BoxEntity(
+                id = id, code = code.trim().uppercase(), placeName = null,
+                areaId = area?.id, areaCode = area?.code, areaName = area?.name,
+                lat = null, lng = null, gpsAccuracyM = null, address = null, addressSource = "MANUAL", landmark = null,
+                contactName = null, contactPhone = null, notes = notes.trim().ifBlank { null }, targetIntervalDays = null,
+                status = "STORED", lastPickedAtMs = null, createdById = me.id, createdByName = me.fullName,
+                createdAtMs = now, updatedAtMs = now, photosJson = "[]", duplicateOverrideReason = null, pendingSync = true,
+            ),
+        )
+        enqueue(OpType.BOX_CREATE, json.encodeToString(BoxOp.serializer(), BoxOp(id)))
+    }
+
+    /**
+     * Pasang kotak gudang di tempat titipan (FR-BOX-017), atau pindah kotak terpasang ke tempat baru
+     * (FR-BOX-019, [moveReason] wajib). Tersimpan di HP dulu; dikirim berurutan setelah pengambilan.
+     */
+    suspend fun placeLocal(box: BoxEntity, form: BoxForm, area: AreaEntity, photoRefs: List<BoxPhotoRef>, moveReason: String? = null) {
+        val op = BoxPlaceOp(
+            boxId = box.id, placementId = uuid7(), placeName = form.placeName.trim(), areaId = area.id,
+            lat = form.lat!!, lng = form.lng!!, accuracyM = form.accuracyM,
+            address = form.address.trim().ifBlank { null },
+            addressSource = if (form.addressFromGoogle) "GOOGLE" else "MANUAL", googlePlaceId = form.googlePlaceId,
+            landmark = form.landmark.trim().ifBlank { null },
+            contactName = form.contactName.trim().ifBlank { null }, contactPhone = form.contactPhone.trim().ifBlank { null },
+            duplicateReason = form.duplicateReason, photos = photoRefs, reason = moveReason?.trim(),
+        )
+        boxes.upsert(
+            box.copy(
+                placeName = op.placeName, areaId = area.id, areaCode = area.code, areaName = area.name,
+                lat = op.lat, lng = op.lng, gpsAccuracyM = op.accuracyM, address = op.address, addressSource = op.addressSource,
+                landmark = op.landmark, contactName = op.contactName, contactPhone = op.contactPhone,
+                status = "ACTIVE", photosJson = json.encodeToString(photoList, photoRefs),
+                duplicateOverrideReason = op.duplicateReason, updatedAtMs = System.currentTimeMillis(), pendingSync = true,
+            ),
+        )
+        enqueue(if (moveReason != null) OpType.BOX_MOVE else OpType.BOX_PLACE, json.encodeToString(BoxPlaceOp.serializer(), op))
+    }
+
+    /** Tarik kotak dari tempatnya (FR-BOX-018): kotak kembali ke gudang, area tetap. */
+    suspend fun withdrawLocal(box: BoxEntity, reason: String) {
+        boxes.upsert(
+            box.copy(
+                placeName = null, lat = null, lng = null, gpsAccuracyM = null, address = null, addressSource = "MANUAL",
+                landmark = null, contactName = null, contactPhone = null, status = "STORED", photosJson = "[]",
+                duplicateOverrideReason = null, updatedAtMs = System.currentTimeMillis(), pendingSync = true,
+            ),
+        )
+        enqueue(OpType.BOX_WITHDRAW, json.encodeToString(BoxWithdrawOp.serializer(), BoxWithdrawOp(box.id, reason.trim())))
+    }
+
     /** Tambah/ganti foto kotak (FR-BOX-009): foto lama dinonaktifkan server, bukan dihapus. */
     suspend fun addPhotoLocal(box: BoxEntity, kind: String, mediaId: String) {
         val refs = box.photos().filterNot { it.kind == kind } + BoxPhotoRef(kind, mediaId)
@@ -170,7 +261,13 @@ class BoxRepository @Inject constructor(
     /** Alasan duplikat diisi setelah server menolak (BR-25): perbarui kotak lalu kirim ulang. */
     suspend fun setDuplicateReason(opId: String, boxId: String, reason: String) {
         boxes.get(boxId)?.let { boxes.upsert(it.copy(duplicateOverrideReason = reason)) }
-        outbox.updatePayload(opId, json.encodeToString(BoxOp.serializer(), BoxOp(boxId)))
+        val op = outbox.pending().firstOrNull { it.opId == opId } ?: return
+        val payload = when (op.type) {
+            OpType.BOX_PLACE, OpType.BOX_MOVE ->
+                json.encodeToString(BoxPlaceOp.serializer(), json.decodeFromString(BoxPlaceOp.serializer(), op.payloadJson).copy(duplicateReason = reason))
+            else -> json.encodeToString(BoxOp.serializer(), BoxOp(boxId))
+        }
+        outbox.updatePayload(opId, payload)
     }
 
     /** FR-BOX-004: kotak aktif terdekat (butuh sinyal; tanpa sinyal dicek server saat sinkron). */
