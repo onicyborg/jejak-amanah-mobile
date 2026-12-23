@@ -156,7 +156,7 @@ class SyncWorker @AssistedInject constructor(
 
     private fun BoxEntity.toCreateDto(photoInputs: List<BoxPhotoInput>) = CreateBoxDto(
         placeName = placeName,
-        areaId = UUID.fromString(areaId),
+        areaId = areaId?.let(UUID::fromString),
         lat = lat,
         lng = lng,
         id = UUID.fromString(id),
@@ -165,8 +165,8 @@ class SyncWorker @AssistedInject constructor(
         address = address,
         addressSource = CreateBoxDto.AddressSource.valueOf(addressSource),
         landmark = landmark,
-        picName = picName,
-        picPhone = picPhone,
+        contactName = contactName,
+        contactPhone = contactPhone,
         targetIntervalDays = targetIntervalDays,
         notes = notes,
         duplicateOverrideReason = duplicateOverrideReason,

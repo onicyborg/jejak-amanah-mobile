@@ -66,7 +66,7 @@ class BoxRepository @Inject constructor(
     private val rawApi: BoxRawApi,
 ) {
     fun observeAll(): Flow<List<BoxEntity>> = boxes.observeAll()
-    fun search(q: String, areaId: String?, status: String?, dataStatus: String?) = boxes.search(q, areaId, status, dataStatus)
+    fun search(q: String, areaId: String?, status: String?) = boxes.search(q, areaId, status)
     fun observe(id: String) = boxes.observe(id)
     fun activeAreas(): Flow<List<AreaEntity>> = areas.observeActive()
     fun localPhotos(boxId: String) = photos.observeForBox(boxId)
@@ -99,11 +99,11 @@ class BoxRepository @Inject constructor(
                 address = form.address.trim().ifBlank { null },
                 addressSource = if (form.addressFromGoogle) "GOOGLE" else "MANUAL",
                 landmark = form.landmark.trim().ifBlank { null },
-                picName = form.picName.trim().ifBlank { null },
-                picPhone = form.picPhone.trim().ifBlank { null },
+                contactName = form.contactName.trim().ifBlank { null },
+                contactPhone = form.contactPhone.trim().ifBlank { null },
                 notes = form.notes.trim().ifBlank { null },
                 targetIntervalDays = form.targetIntervalDays.toIntOrNull(),
-                status = "ACTIVE", dataStatus = "DRAFT", lastPickedAtMs = null,
+                status = "ACTIVE", lastPickedAtMs = null,
                 createdById = me.id, createdByName = me.fullName,
                 createdAtMs = now, updatedAtMs = now,
                 photosJson = json.encodeToString(photoList, photoRefs),
@@ -122,8 +122,8 @@ class BoxRepository @Inject constructor(
             address = form.address.trim().ifBlank { null },
             addressSource = if (form.address.trim() == (box.address ?: "")) box.addressSource else "MANUAL",
             landmark = form.landmark.trim().ifBlank { null },
-            picName = form.picName.trim().ifBlank { null },
-            picPhone = form.picPhone.trim().ifBlank { null },
+            contactName = form.contactName.trim().ifBlank { null },
+            contactPhone = form.contactPhone.trim().ifBlank { null },
             notes = form.notes.trim().ifBlank { null },
             targetIntervalDays = form.targetIntervalDays.toIntOrNull(),
             updatedAtMs = System.currentTimeMillis(),
@@ -137,8 +137,8 @@ class BoxRepository @Inject constructor(
             put("areaId", box.areaId, updated.areaId)
             put("address", box.address, updated.address)
             put("landmark", box.landmark, updated.landmark)
-            put("picName", box.picName, updated.picName)
-            put("picPhone", box.picPhone, updated.picPhone)
+            put("contactName", box.contactName, updated.contactName)
+            put("contactPhone", box.contactPhone, updated.contactPhone)
             put("notes", box.notes, updated.notes)
             put("targetIntervalDays", box.targetIntervalDays, updated.targetIntervalDays)
         }
@@ -212,19 +212,22 @@ private val HISTORY_LABEL = mapOf(
     "PHOTO_ADDED" to "Foto ditambah",
     "PHOTO_REPLACED" to "Foto diganti",
     "VERIFIED" to "Data diverifikasi",
+    "PLACED" to "Dipasang",
+    "REMOVED" to "Ditarik dari tempat",
 )
 
 fun BoxDto.toEntity() = BoxEntity(
     id = id,
     code = code,
     placeName = placeName,
-    areaId = area.id, areaCode = area.code, areaName = area.name,
-    lat = lat.toDouble(), lng = lng.toDouble(), gpsAccuracyM = gpsAccuracyM?.toDouble(),
+    areaId = area?.id, areaCode = area?.code, areaName = area?.name,
+    lat = lat?.toDouble(), lng = lng?.toDouble(), gpsAccuracyM = gpsAccuracyM?.toDouble(),
     address = address,
     addressSource = addressSource.value,
-    landmark = landmark, picName = picName, picPhone = picPhone, notes = notes,
+    landmark = landmark, contactName = contactName, contactPhone = contactPhone, notes = notes,
+    picUserId = pic?.id, picUserName = pic?.fullName,
     targetIntervalDays = targetIntervalDays?.toInt(),
-    status = status.value, dataStatus = dataStatus.value,
+    status = status.value,
     lastPickedAtMs = lastPickedAt?.toInstant()?.toEpochMilli(),
     createdById = createdBy.id, createdByName = createdBy.fullName,
     createdAtMs = createdAt.toInstant().toEpochMilli(),

@@ -33,15 +33,12 @@ fun BoxStatusPill(status: String) {
 }
 
 @Composable
-fun DataStatusPill(dataStatus: String) {
-    if (dataStatus == "VERIFIED") Pill("Data terverifikasi", Green600, Color.White, Icons.Outlined.CheckCircle)
-    else Pill("Draft", Navy100, Navy800)
-}
-
-@Composable
 fun PendingPill() = Pill("Belum terkirim", Amber100, Amber800, Icons.Outlined.CloudUpload)
 
 fun BoxEntity.codeLabel() = code ?: "Kode dibuat saat terkirim"
+
+/** Nama tempat penempatan aktif; kotak yang tidak terpasang belum punya tempat. */
+val BoxEntity.displayName: String get() = placeName ?: "Belum terpasang"
 
 fun daysSince(ms: Long?): Long? = ms?.let { TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - it) }
 

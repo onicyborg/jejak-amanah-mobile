@@ -2,6 +2,9 @@ package id.jejakamanah.core.database
 
 import android.content.Context
 import androidx.room.AutoMigration
+import androidx.room.DeleteColumn
+import androidx.room.RenameColumn
+import androidx.room.migration.AutoMigrationSpec
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -18,9 +21,13 @@ import javax.inject.Singleton
         SyncOutboxEntity::class, BoxEntity::class, AreaEntity::class, LocalPhotoEntity::class,
         TripEntity::class, PickupEntity::class, PersonEntity::class, TeamEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4, spec = BoxPlacementMigration::class),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun syncOutboxDao(): SyncOutboxDao
@@ -48,3 +55,12 @@ object DatabaseModule {
     @Provides fun pickupDao(db: AppDatabase): PickupDao = db.pickupDao()
     @Provides fun peopleDao(db: AppDatabase): PeopleDao = db.peopleDao()
 }
+
+/**
+ * v4: kotak vs penempatan. PIC tempat lama jadi kontak tempat, status data (verifikasi) dihapus,
+ * lokasi boleh kosong (kotak di gudang).
+ */
+@RenameColumn(tableName = "boxes", fromColumnName = "picName", toColumnName = "contactName")
+@RenameColumn(tableName = "boxes", fromColumnName = "picPhone", toColumnName = "contactPhone")
+@DeleteColumn(tableName = "boxes", columnName = "dataStatus")
+class BoxPlacementMigration : AutoMigrationSpec

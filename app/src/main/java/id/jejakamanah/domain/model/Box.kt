@@ -13,10 +13,10 @@ enum class PhotoKind(val label: String, val required: Boolean) {
 data class BoxPhotoRef(val kind: String, val mediaId: String)
 
 val BOX_STATUS_LABEL = mapOf(
-    "ACTIVE" to "Aktif",
+    "ACTIVE" to "Terpasang",
+    "STORED" to "Di gudang",
     "DAMAGED" to "Rusak",
     "LOST" to "Hilang",
-    "WITHDRAWN" to "Ditarik",
     "INACTIVE" to "Nonaktif",
 )
 
@@ -32,8 +32,8 @@ data class BoxForm(
     val googlePlaceId: String? = null,
     val landmark: String = "",
     val code: String = "",
-    val picName: String = "",
-    val picPhone: String = "",
+    val contactName: String = "",
+    val contactPhone: String = "",
     val notes: String = "",
     val targetIntervalDays: String = "",
     val duplicateReason: String? = null,

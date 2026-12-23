@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class BoxFilter(val q: String = "", val areaId: String? = null, val activeOnly: Boolean = false, val draftOnly: Boolean = false)
+data class BoxFilter(val q: String = "", val areaId: String? = null, val activeOnly: Boolean = false)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -31,7 +31,7 @@ class BoxListViewModel @Inject constructor(
     val filter = MutableStateFlow(BoxFilter())
     val areas = repo.activeAreas().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val boxes = filter.flatMapLatest { f ->
-        repo.search(f.q.trim(), f.areaId, if (f.activeOnly) "ACTIVE" else null, if (f.draftOnly) "DRAFT" else null)
+        repo.search(f.q.trim(), f.areaId, if (f.activeOnly) "ACTIVE" else null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
@@ -79,7 +79,9 @@ class BoxDetailViewModel @Inject constructor(
 @HiltViewModel
 class MapViewModel @Inject constructor(repo: BoxRepository) : ViewModel() {
     val filter = MutableStateFlow("ALL") // ALL, NEVER, ACTIVE
-    val boxes = combine(repo.observeAll(), filter) { list, f ->
+    // Peta hanya kotak yang punya titik (terpasang); kotak di gudang tidak punya lokasi.
+    val boxes = combine(repo.observeAll(), filter) { all, f ->
+        val list = all.filter { it.lat != null && it.lng != null }
         when (f) {
             "NEVER" -> list.filter { it.status == "ACTIVE" && it.lastPickedAtMs == null }
             "ACTIVE" -> list.filter { it.status == "ACTIVE" }

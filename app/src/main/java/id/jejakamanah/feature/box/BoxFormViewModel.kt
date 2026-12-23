@@ -75,9 +75,9 @@ class BoxFormViewModel @Inject constructor(
                 _ui.update {
                     it.copy(
                         form = BoxForm(
-                            placeName = b.placeName, areaId = b.areaId, lat = b.lat, lng = b.lng, accuracyM = b.gpsAccuracyM,
+                            placeName = b.placeName ?: "", areaId = b.areaId, lat = b.lat, lng = b.lng, accuracyM = b.gpsAccuracyM,
                             address = b.address ?: "", addressFromGoogle = b.addressSource == "GOOGLE", landmark = b.landmark ?: "",
-                            code = b.code ?: "", picName = b.picName ?: "", picPhone = b.picPhone ?: "", notes = b.notes ?: "",
+                            code = b.code ?: "", contactName = b.contactName ?: "", contactPhone = b.contactPhone ?: "", notes = b.notes ?: "",
                             targetIntervalDays = b.targetIntervalDays?.toString() ?: "",
                         ),
                         photos = b.photos().associate { p -> p.kind to PhotoSlot(p.mediaId, false) },

@@ -54,6 +54,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.jejakamanah.feature.box.displayName
 import id.jejakamanah.core.database.PickupEntity
 import id.jejakamanah.core.database.TripEntity
 import id.jejakamanah.core.format.formatDateTime
@@ -356,7 +357,7 @@ fun ActiveTripScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(b.placeName, style = MaterialTheme.typography.bodyLarge)
+                                Text(b.displayName, style = MaterialTheme.typography.bodyLarge)
                                 MonoText(b.code ?: "Kode belum ada", color = Slate500)
                             }
                             d?.let { Text(distanceText(it), style = MaterialTheme.typography.bodySmall, color = Slate500) }
@@ -418,7 +419,7 @@ private fun PickupSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(d.box.placeName, style = MaterialTheme.typography.titleLarge, color = Navy800)
+            Text(d.box.displayName, style = MaterialTheme.typography.titleLarge, color = Navy800)
             MonoText(d.box.code ?: "-", color = Slate500)
             Text("Kondisi kotak", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

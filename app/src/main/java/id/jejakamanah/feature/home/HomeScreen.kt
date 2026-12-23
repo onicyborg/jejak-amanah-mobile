@@ -138,11 +138,11 @@ fun HomeScreen(
                             Text("${p.total}", style = AmountXl)
                             Text("kotak terdata", style = MaterialTheme.typography.bodyMedium, color = Slate500, modifier = Modifier.padding(bottom = 6.dp))
                         }
-                        val frac = if (p.total == 0) 0f else p.verified.toFloat() / p.total
+                        val frac = if (p.total == 0) 0f else p.placed.toFloat() / p.total
                         LinearProgressIndicator(progress = { frac }, Modifier.fillMaxWidth().height(8.dp), color = Green600, trackColor = Slate200, drawStopIndicator = {})
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Stat("Terverifikasi", p.verified)
-                            Stat("Draft", p.draft)
+                            Stat("Terpasang", p.placed)
+                            Stat("Di gudang", p.stored)
                             Stat("Saya hari ini", p.mineToday)
                         }
                     }

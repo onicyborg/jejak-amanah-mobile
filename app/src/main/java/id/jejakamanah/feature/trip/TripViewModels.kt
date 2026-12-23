@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import id.jejakamanah.feature.box.displayName
 import id.jejakamanah.core.camera.ProcessedPhoto
 import id.jejakamanah.core.database.BoxEntity
 import id.jejakamanah.core.database.PickupEntity
@@ -222,9 +223,9 @@ class ActiveTripViewModel @Inject constructor(
     val candidates = combine(boxes.observeAll(), pickups, query, _ui) { all, picked, q, u ->
         val taken = picked.map { it.boxId }.toSet()
         all.asSequence()
-            .filter { it.status == "ACTIVE" && it.id !in taken }
-            .filter { q.isBlank() || it.placeName.contains(q, true) || (it.code ?: "").contains(q, true) }
-            .map { it to u.fix?.let { f -> distanceM(f.lat, f.lng, it.lat, it.lng) } }
+            .filter { it.status == "ACTIVE" && it.lat != null && it.lng != null && it.id !in taken }
+            .filter { q.isBlank() || (it.placeName ?: "").contains(q, true) || (it.code ?: "").contains(q, true) }
+            .map { it to u.fix?.let { f -> distanceM(f.lat, f.lng, it.lat!!, it.lng!!) } }
             .sortedBy { it.second ?: Double.MAX_VALUE }
             .take(30).toList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -266,10 +267,10 @@ class ActiveTripViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 val fix = location.current() ?: _ui.value.fix
-                repo.addPickup(t, PickupInput(d.box.id, d.box.code, d.box.placeName, d.condition, d.photoId, d.note, fix))
+                repo.addPickup(t, PickupInput(d.box.id, d.box.code, d.box.displayName, d.condition, d.photoId, d.note, fix))
             }.onSuccess {
                 SyncWorker.enqueue(ctx)
-                _ui.update { it.copy(saving = false, draft = null, message = "${d.box.placeName} dicatat.") }
+                _ui.update { it.copy(saving = false, draft = null, message = "${d.box.displayName} dicatat.") }
             }.onFailure { e -> _ui.update { it.copy(saving = false, message = e.message ?: e.userMessage()) } }
         }
     }

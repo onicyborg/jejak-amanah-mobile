@@ -247,8 +247,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.DataStep(ui: BoxFormU
         if (!vm.isEdit) {
             LabeledField("Kode lama (bila ada)", f.code, { v -> vm.edit { it.copy(code = v.uppercase()) } }, helper = "Isi bila kotak sudah punya kode di catatan kertas. Kosongkan untuk kode otomatis.")
         }
-        LabeledField("Nama PIC tempat", f.picName, { v -> vm.edit { it.copy(picName = v) } })
-        LabeledField("No. HP PIC", f.picPhone, { v -> vm.edit { it.copy(picPhone = v) } }, keyboard = KeyboardType.Phone)
+        LabeledField("Nama kontak di tempat", f.contactName, { v -> vm.edit { it.copy(contactName = v) } })
+        LabeledField("No. HP kontak", f.contactPhone, { v -> vm.edit { it.copy(contactPhone = v) } }, keyboard = KeyboardType.Phone)
         LabeledField("Target diambil setiap (hari)", f.targetIntervalDays, { v -> vm.edit { it.copy(targetIntervalDays = v.filter(Char::isDigit).take(3)) } }, keyboard = KeyboardType.Number, error = ui.errors["target"], helper = "Opsional.")
         LabeledField("Catatan", f.notes, { v -> vm.edit { it.copy(notes = v) } }, singleLine = false)
     }

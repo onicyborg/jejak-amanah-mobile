@@ -18,22 +18,26 @@ import kotlinx.coroutines.flow.Flow
 data class BoxEntity(
     @PrimaryKey val id: String,
     val code: String?,
-    val placeName: String,
-    val areaId: String,
-    val areaCode: String,
-    val areaName: String,
-    val lat: Double,
-    val lng: Double,
+    /** Lokasi = salinan penempatan aktif; null bila kotak tidak terpasang (di gudang, rusak, dst.). */
+    val placeName: String?,
+    val areaId: String?,
+    val areaCode: String?,
+    val areaName: String?,
+    val lat: Double?,
+    val lng: Double?,
     val gpsAccuracyM: Double?,
     val address: String?,
     val addressSource: String,
     val landmark: String?,
-    val picName: String?,
-    val picPhone: String?,
+    /** Kontak di tempat titipan. */
+    val contactName: String?,
+    val contactPhone: String?,
+    /** PIC kotak: akun aplikasi. */
+    val picUserId: String? = null,
+    val picUserName: String? = null,
     val notes: String?,
     val targetIntervalDays: Int?,
     val status: String,
-    val dataStatus: String,
     val lastPickedAtMs: Long?,
     val createdById: String,
     val createdByName: String,
@@ -82,9 +86,9 @@ interface BoxDao {
     @Query(
         """SELECT * FROM boxes WHERE (:q = '' OR placeName LIKE '%' || :q || '%' OR code LIKE '%' || :q || '%')
            AND (:areaId IS NULL OR areaId = :areaId) AND (:status IS NULL OR status = :status)
-           AND (:dataStatus IS NULL OR dataStatus = :dataStatus) ORDER BY updatedAtMs DESC""",
+           ORDER BY updatedAtMs DESC""",
     )
-    fun search(q: String, areaId: String?, status: String?, dataStatus: String?): Flow<List<BoxEntity>>
+    fun search(q: String, areaId: String?, status: String?): Flow<List<BoxEntity>>
 
     @Query("SELECT * FROM boxes WHERE id = :id")
     fun observe(id: String): Flow<BoxEntity?>

@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class BoxProgress(val total: Int, val verified: Int, val draft: Int, val mineToday: Int, val pending: Int)
+data class BoxProgress(val total: Int, val placed: Int, val stored: Int, val mineToday: Int, val pending: Int)
 
 /** Keadaan seluruh aplikasi: sesi, pembaruan APK (D6), sinyal, antrean. */
 @HiltViewModel
@@ -62,8 +62,8 @@ class AppViewModel @Inject constructor(
         val myId = (s as? id.jejakamanah.data.repository.SessionState.SignedIn)?.me?.id
         BoxProgress(
             total = list.count { it.status != "INACTIVE" },
-            verified = list.count { it.dataStatus == "VERIFIED" },
-            draft = list.count { it.dataStatus == "DRAFT" },
+            placed = list.count { it.status == "ACTIVE" },
+            stored = list.count { it.status == "STORED" },
             mineToday = list.count { it.createdById == myId && it.createdAtMs >= todayStart },
             pending = list.count { it.pendingSync },
         )

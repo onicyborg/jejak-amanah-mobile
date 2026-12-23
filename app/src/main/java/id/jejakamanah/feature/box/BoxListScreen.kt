@@ -45,6 +45,7 @@ import id.jejakamanah.core.ui.component.LoadingState
 import id.jejakamanah.core.ui.component.Pill
 import id.jejakamanah.core.ui.component.TopBar
 import id.jejakamanah.core.ui.photo.BoxPhoto
+import id.jejakamanah.core.ui.theme.Navy100
 import id.jejakamanah.core.ui.theme.Amber100
 import id.jejakamanah.core.ui.theme.Amber800
 import id.jejakamanah.core.ui.theme.Green100
@@ -88,8 +89,7 @@ fun BoxListScreen(
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChipPill("Semua area", f.areaId == null) { vm.filter.value = f.copy(areaId = null) }
                     areas.forEach { a -> FilterChipPill(a.name, f.areaId == a.id) { vm.filter.value = f.copy(areaId = if (f.areaId == a.id) null else a.id) } }
-                    FilterChipPill("Aktif", f.activeOnly) { vm.filter.value = f.copy(activeOnly = !f.activeOnly) }
-                    FilterChipPill("Draft", f.draftOnly) { vm.filter.value = f.copy(draftOnly = !f.draftOnly) }
+                    FilterChipPill("Terpasang", f.activeOnly) { vm.filter.value = f.copy(activeOnly = !f.activeOnly) }
                 }
             }
             HorizontalDivider(color = Slate200)
@@ -109,8 +109,8 @@ fun BoxListScreen(
                     else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 12.dp, 16.dp, 96.dp)) {
                         item {
                             error?.let { Banner(it, modifier = Modifier.padding(bottom = 10.dp)) }
-                            val draft = list.count { it.dataStatus == "DRAFT" }
-                            Text("${list.size} kotak · $draft belum terverifikasi", style = MaterialTheme.typography.bodySmall, color = Slate500, modifier = Modifier.padding(bottom = 8.dp))
+                            val stored = list.count { it.status != "ACTIVE" }
+                            Text("${list.size} kotak · $stored tidak terpasang", style = MaterialTheme.typography.bodySmall, color = Slate500, modifier = Modifier.padding(bottom = 8.dp))
                         }
                         items(list, key = { it.id }) { b ->
                             BoxRow(b) { onOpen(b.id) }
@@ -141,8 +141,8 @@ fun BoxRow(b: BoxEntity, onClick: () -> Unit) {
     ) {
         BoxPhoto(b.photos().firstOrNull { it.kind == "STOREFRONT" }?.mediaId ?: b.photos().firstOrNull()?.mediaId, Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(b.placeName, style = MaterialTheme.typography.titleMedium)
-            Text("${b.codeLabel()} · ${b.areaName}", style = MaterialTheme.typography.bodySmall, color = Slate500, fontFamily = if (b.code != null) JetBrainsMono else null)
+            Text(b.displayName, style = MaterialTheme.typography.titleMedium)
+            Text(listOfNotNull(b.codeLabel(), b.areaName).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Slate500, fontFamily = if (b.code != null) JetBrainsMono else null)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 when {
                     b.pendingSync -> PendingPill()
@@ -151,7 +151,7 @@ fun BoxRow(b: BoxEntity, onClick: () -> Unit) {
                         val d = daysSince(b.lastPickedAtMs) ?: 0
                         if ((b.targetIntervalDays ?: 14) < d) Pill("$d hari lalu", Amber100, Amber800) else Pill("$d hari lalu", Green100, Green800)
                     }
-                    else -> DataStatusPill(b.dataStatus)
+                    else -> Pill("Belum pernah diambil", Navy100, Navy800)
                 }
             }
         }

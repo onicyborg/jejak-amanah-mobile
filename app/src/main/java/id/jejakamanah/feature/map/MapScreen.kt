@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.jejakamanah.feature.box.displayName
 import id.jejakamanah.core.database.BoxEntity
 import id.jejakamanah.core.ui.component.EmptyState
 import id.jejakamanah.core.ui.component.FilterChipPill
@@ -76,7 +77,7 @@ fun MapScreen(onOpen: (String) -> Unit, onList: () -> Unit, vm: MapViewModel = h
                 EmptyState("Belum ada kotak di peta", "Kotak yang sudah didata akan tampil di sini.")
             }
         } else if (!mapFailed) {
-            val points = remember(boxes) { boxes.map { MapPoint(it.id, it.lat, it.lng, markerColor(it)) } }
+            val points = remember(boxes) { boxes.map { MapPoint(it.id, it.lat!!, it.lng!!, markerColor(it)) } }
             BoxClusterMap(
                 points, selected?.id, onSelect = { id -> selected = boxes.find { it.id == id } }, onFail = { mapFailed = true },
                 modifier = Modifier.fillMaxSize(), top = 140.dp, bottom = if (selected != null) 170.dp else 0.dp,
@@ -108,12 +109,12 @@ fun MapScreen(onOpen: (String) -> Unit, onList: () -> Unit, vm: MapViewModel = h
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     BoxPhoto(b.photos().firstOrNull()?.mediaId, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
                     Column(Modifier.weight(1f)) {
-                        Text(b.placeName, style = MaterialTheme.typography.titleMedium)
-                        Text("${b.codeLabel()} · ${b.areaName}", style = MaterialTheme.typography.bodySmall, color = Slate500, fontFamily = if (b.code != null) JetBrainsMono else null)
+                        Text(b.displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(listOfNotNull(b.codeLabel(), b.areaName).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Slate500, fontFamily = if (b.code != null) JetBrainsMono else null)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton("Navigasi", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(navigateUri(b.lat, b.lng)))) }, Modifier.weight(1f), Icons.Outlined.Navigation)
+                    SecondaryButton("Navigasi", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(navigateUri(b.lat!!, b.lng!!)))) }, Modifier.weight(1f), Icons.Outlined.Navigation)
                     Button(onClick = { onOpen(b.id) }, modifier = Modifier.weight(1f).size(width = 0.dp, height = 48.dp), shape = MaterialTheme.shapes.small) { Text("Detail") }
                 }
             }
@@ -133,10 +134,11 @@ private fun Legend(color: Color, label: String) {
 @Composable
 private fun SimpleBoxMap(boxes: List<BoxEntity>, selectedId: String?, onSelect: (BoxEntity?) -> Unit) {
     // Rentang minimal ±100 m, titik dipusatkan agar kotak yang berdekatan tidak menempel di tepi.
-    val spanLat = (boxes.maxOf { it.lat } - boxes.minOf { it.lat }).coerceAtLeast(0.002) * 1.2
-    val spanLng = (boxes.maxOf { it.lng } - boxes.minOf { it.lng }).coerceAtLeast(0.002) * 1.2
-    val minLat = (boxes.maxOf { it.lat } + boxes.minOf { it.lat }) / 2 - spanLat / 2
-    val minLng = (boxes.maxOf { it.lng } + boxes.minOf { it.lng }) / 2 - spanLng / 2
+    // MapViewModel hanya mengirim kotak yang punya titik.
+    val spanLat = (boxes.maxOf { it.lat!! } - boxes.minOf { it.lat!! }).coerceAtLeast(0.002) * 1.2
+    val spanLng = (boxes.maxOf { it.lng!! } - boxes.minOf { it.lng!! }).coerceAtLeast(0.002) * 1.2
+    val minLat = (boxes.maxOf { it.lat!! } + boxes.minOf { it.lat!! }) / 2 - spanLat / 2
+    val minLng = (boxes.maxOf { it.lng!! } + boxes.minOf { it.lng!! }) / 2 - spanLng / 2
     Column(Modifier.fillMaxSize()) {
         Canvas(
             Modifier.fillMaxSize().padding(top = 150.dp, bottom = 170.dp, start = 24.dp, end = 24.dp).pointerInput(boxes) {
@@ -159,6 +161,6 @@ private fun SimpleBoxMap(boxes: List<BoxEntity>, selectedId: String?, onSelect: 
 }
 
 private fun project(b: BoxEntity, w: Float, h: Float, minLat: Double, minLng: Double, spanLat: Double, spanLng: Double) = Offset(
-    ((b.lng - minLng) / spanLng * w).toFloat(),
-    (h - (b.lat - minLat) / spanLat * h).toFloat(),
+    ((b.lng!! - minLng) / spanLng * w).toFloat(),
+    (h - (b.lat!! - minLat) / spanLat * h).toFloat(),
 )

@@ -95,28 +95,30 @@ fun BoxDetailScreen(canEdit: Boolean, onBack: () -> Unit, onEdit: (String) -> Un
                     rest.take(3).forEach { BoxPhoto(it.mediaId, Modifier.size(width = 96.dp, height = 72.dp).clip(MaterialTheme.shapes.small), contentDescription = PhotoKind.valueOf(it.kind).label) }
                 }
             }
-            Text(b.placeName, style = MaterialTheme.typography.headlineMedium, color = Navy800)
+            Text(b.displayName, style = MaterialTheme.typography.headlineMedium, color = Navy800)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BoxStatusPill(b.status)
-                DataStatusPill(b.dataStatus)
                 if (b.pendingSync) PendingPill()
             }
             CardBox {
                 InfoRow("Kode", b.codeLabel(), mono = b.code != null)
-                InfoRow("Area", b.areaName)
+                InfoRow("Area", b.areaName ?: "-")
                 InfoRow("Terakhir diambil", b.lastPickedAtMs?.let { "${formatDate(Instant.ofEpochMilli(it))} (${daysSince(it)} hari)" } ?: "Belum pernah")
                 b.targetIntervalDays?.let { InfoRow("Target", "Setiap $it hari") }
-                InfoRow("PIC", listOfNotNull(b.picName, b.picPhone).joinToString(" · ").ifBlank { "-" })
+                InfoRow("PIC kotak", b.picUserName ?: "-")
+                InfoRow("Kontak tempat", listOfNotNull(b.contactName, b.contactPhone).joinToString(" · ").ifBlank { "-" })
                 InfoRow("Didaftarkan", "${b.createdByName}, ${formatDate(Instant.ofEpochMilli(b.createdAtMs))}")
             }
-            CardBox {
+            if (b.lat != null && b.lng != null) CardBox {
                 Text("Alamat", style = MaterialTheme.typography.titleMedium)
                 Text(listOfNotNull(b.address, b.landmark?.let { "Patokan: $it" }).joinToString(". ").ifBlank { "Belum diisi" }, style = MaterialTheme.typography.bodyMedium)
                 Text("%.5f, %.5f".format(java.util.Locale.US, b.lat, b.lng), style = MaterialTheme.typography.bodySmall, color = Slate500, fontFamily = JetBrainsMono)
             }
             b.notes?.let { CardBox { Text("Catatan", style = MaterialTheme.typography.titleMedium); Text(it, style = MaterialTheme.typography.bodyMedium) } }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SecondaryButton("Navigasi", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(navigateUri(b.lat, b.lng)))) }, Modifier.weight(1f), Icons.Outlined.Navigation)
+                if (b.lat != null && b.lng != null) {
+                    SecondaryButton("Navigasi", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(navigateUri(b.lat, b.lng)))) }, Modifier.weight(1f), Icons.Outlined.Navigation)
+                }
                 SecondaryButton("Riwayat", { showHistory = true; vm.loadHistory() }, Modifier.weight(1f), Icons.Outlined.History, enabled = !b.pendingSync || b.code != null)
             }
         }
