@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dari docs/brand/logo/logo-mark.svg (jejak putus-putus + centang hijau), dalam zona aman ikon adaptif. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="1.65" android:scaleY="1.65" android:translateX="21" android:translateY="21">
+        <path android:fillColor="#FFFFFF" android:pathData=" M7.8,30 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M11.4,27.6 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M14.0,24.6 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M15.400000000000002,21 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M17.6,17.6 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M20.400000000000002,15 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M23.2,13.2 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" />
+        <path android:fillColor="#16A34A" android:pathData="M22,12 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+        <path
+            android:pathData="M25.3,12 l2,2 l3.6,-3.8"
+            android:strokeWidth="2"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

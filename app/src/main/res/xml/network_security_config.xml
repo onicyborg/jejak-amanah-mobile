@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rilis: hanya HTTPS. Pinning sertifikat ditambahkan saat domain produksi siap (NFR-SEC-09). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
